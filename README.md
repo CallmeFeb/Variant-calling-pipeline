@@ -155,6 +155,7 @@ The summary table is written automatically to `results/benchmark_summary.txt`.
 - **Indels are the main weakness**: they make up only 14% of true variants but more than half of the missed ones. Many indels lie in tandem repeats (for example, a deletion of one `AAAT` unit in a long `AAAT` repeat), where reads are harder to align and repeat lengths harder to count.
 - **Errors cluster in difficult DNA.** The non-confident 2.4% of the region contained 10% of the PASS calls (337 of 3,375). GIAB excludes these regions because the true answer is uncertain, and this is where short-read pipelines are least reliable.
 - **Normalisation mattered.** `bcftools norm` rewrote 391 of the pipeline's records (mostly indels in repeats). Without it, many correct indels would have been scored as errors only because they were written differently from the truth set.
+- **Genotypes were also checked.** Of the 3,059 matched variants, 9 had the wrong genotype (99.7% concordance); 8 of these were homozygous variants called heterozygous, the typical error when some reads carrying the variant are misaligned (for example, in a tandem repeat at chr20:10,002,513).
 
 ### Annotation
 
@@ -244,7 +245,7 @@ Two conda environments are used, so that SnpEff's Java dependencies stay separat
 | | bcftools | 1.24 |
 | | FastQC | 0.13.0 |
 | `Annotation` | SnpEff | 5.4c |
-| | bcftools | any recent version |
+| | bcftools | 1.25 |
 
 ```bash
 conda create -n variant_calling -c conda-forge -c bioconda bwa samtools bcftools fastqc
@@ -278,7 +279,7 @@ Both scripts use `set -euo pipefail`, so they stop at the first error instead of
 - **chr20-only reference:** reads that truly belong elsewhere can be forced onto chr20. Aligning to the full genome would be more accurate.
 - **Reads were re-extracted from an existing alignment** rather than taken from raw sequencer output, so reads that GIAB's aligner could not place near this region were not included.
 - **Simple hard filters** (QUAL and depth only); production pipelines use richer filters or models.
-- **Comparison by `bcftools isec`** matches variants on position and alleles only, not genotype. Standard benchmarking tools (`hap.py`, `rtg vcfeval`) also check genotypes and handle complex indel representations; scores with those tools may be slightly lower.
+- **Comparison by `bcftools isec`** matches variants on position and alleles only. Genotypes were compared separately (99.7% concordance), but standard benchmarking tools (`hap.py`, `rtg vcfeval`) also handle complex indel representations; scores with those tools may be slightly lower.
 - **Annotation uses MANE transcripts only:** one transcript per protein-coding gene. Effects on other transcripts and on non-coding genes are not reported.
 - **ClinVar matching is exact:** a variant must have the same position, REF and ALT. The PASS variants were not normalised before matching, so a differently written indel could be missed.
 - **No population frequencies yet:** without gnomAD, variants absent from ClinVar (including the 3 missense variants) cannot be classified.
