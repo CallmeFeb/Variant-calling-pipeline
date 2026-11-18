@@ -1,5 +1,5 @@
 #!/bin/bash
-set -e
+set -euo pipefail
 
 mkdir -p data/raw data/processed script results
 
@@ -31,6 +31,9 @@ ours_region=data/processed/PASS_confident_region.vcf.gz
 truth_norm=data/processed/truth_norm.vcf.gz
 ours_norm=data/processed/ours_norm.vcf.gz
 comparedir=results/compare
+conf_bed=data/processed/confident_region.bed
+region_start=9999999
+region_end=12000000
 
 if [ ! -f $ref_file ]; then
  wget $ref_seq20 -P data/raw
@@ -93,7 +96,7 @@ if [ ! -f $markdupindex ]; then
 fi
 
 if [ ! -f $raw_vcf ]; then
- bcftools mileup -f $ref_pro -r $region -q 20 -Q 20 -a AD,DP -Ou $markdup | bcftools view  -mv -Oz -o $raw_vcf
+ bcftools mpileup -f $ref_pro -r $region -q 20 -Q 20 -a AD,DP -Ou $markdup | bcftools call -mv -Oz -o $raw_vcf
  bcftools index -f $raw_vcf
 fi
 
@@ -122,18 +125,18 @@ if [ ! -f $ours_region ]; then
  bcftools index -f $ours_region
 fi
 
-if [ ! -f $truth_norms ]; then
- bcftools norm -f $ref_pro -m -any -Oz -o $truth_norms $truth_region
- bcftools index -f $truth_norms
+if [ ! -f $truth_norm ]; then
+ bcftools norm -f $ref_pro -m -any -Oz -o $truth_norm $truth_region
+ bcftools index -f $truth_norm
 fi
 
-if [ ! -f $ours_norms ]; then
- bcftools norm -f $ref_pro -m -any -Oz -o $ours_norms $ours_region
- bcftools index -f $ours_norms
+if [ ! -f $ours_norm ]; then
+ bcftools norm -f $ref_pro -m -any -Oz -o $ours_norm $ours_region
+ bcftools index -f $ours_norm
 fi
 
 if [ ! -f $comparedir/0002.vcf ]; then
- bcftools isec -p $comparedir $truth_norms $ours_norms
+ bcftools isec -p $comparedir $truth_norm $ours_norm
 fi
 
 {

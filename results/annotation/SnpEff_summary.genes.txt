@@ -1,0 +1,10 @@
+# The following table is formatted as tab separated values. 
+#GeneName	GeneId	TranscriptId	BioType	variants_impact_LOW	variants_impact_MODERATE	variants_impact_MODIFIER	variants_effect_3_prime_UTR_variant	variants_effect_5_prime_UTR_premature_start_codon_gain_variant	variants_effect_5_prime_UTR_variant	variants_effect_downstream_gene_variant	variants_effect_intron_variant	variants_effect_missense_variant	variants_effect_synonymous_variant	variants_effect_upstream_gene_variant
+ANKEF1	ANKEF1	NM_022096.6	protein_coding	3	1	58	5	1	2	9	20	1	2	22
+BTBD3	BTBD3	NM_014962.4	protein_coding	0	0	27	5	0	0	6	4	0	0	12
+JAG1	JAG1	NM_000214.3	protein_coding	2	0	53	1	0	0	4	46	0	2	2
+LOC128706665	LOC128706665	NM_001394148.2	protein_coding	0	0	42	0	0	0	1	30	0	0	11
+LOC128706666	LOC128706666	NM_001394149.2	protein_coding	0	0	42	0	0	0	1	30	0	0	11
+MKKS	MKKS	NM_170784.3	protein_coding	0	0	46	1	0	0	3	31	0	0	11
+SLX4IP	SLX4IP	NM_001009608.3	protein_coding	0	2	422	2	0	0	4	398	2	0	18
+SNAP25	SNAP25	NM_130811.4	protein_coding	0	0	108	2	0	0	7	91	0	0	8

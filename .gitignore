@@ -16,3 +16,5 @@ results/*fastqc.zip
 # Editor and Python leftovers
 .vscode/
 __pycache__/
+*.csi
+*.tbi

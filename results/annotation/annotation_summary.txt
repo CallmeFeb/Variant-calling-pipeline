@@ -1,0 +1,7 @@
+== SnpEff impact (most severe per variant) ==
+      5 LOW
+      3 MODERATE
+   3367 MODIFIER
+
+== ClinVar verdicts ==
+     18 Benign
