@@ -1,6 +1,6 @@
 # Germline Variant Calling and Annotation Pipeline: NA12878 (chr20), Benchmarked Against GIAB
 
-A Bash pipeline that calls small germline variants (SNVs and indels) from Illumina short reads, measures its own accuracy against the Genome in a Bottle (GIAB) truth set, and annotates the variants with their predicted effect on genes (SnpEff) and their reported clinical significance (ClinVar).
+A Bash pipeline that calls small germline variants (SNVs and indels) from Illumina short reads, measures its own accuracy against the Genome in a Bottle (GIAB) truth set, and annotates the variants with their predicted effect on genes (SnpEff), their reported clinical significance (ClinVar) and their population frequency (gnomAD), applying the ACMG frequency rule to missense variants.
 
 This was a learning project: the aim was to build and understand every step of a clinical-style variant analysis workflow myself, from a reference genome and raw reads through to a benchmarked, annotated variant list.
 
@@ -10,12 +10,12 @@ This was a learning project: the aim was to build and understand every step of a
 
 The pipeline analyses the GIAB reference sample **NA12878 (HG001)**. To fit the storage and compute of a laptop, it works on a **2 Mb region of chromosome 20 (chr20:10,000,000–12,000,000, GRCh38)** at **~30x** coverage.
 
-Reads were taken from GIAB's 300x alignment, downsampled to 30x, converted back to FASTQ and **re-aligned from scratch** with BWA-MEM. After quality control, duplicate marking and variant calling with bcftools, the calls were compared with the GIAB v4.2.1 truth set inside GIAB's high-confidence regions. All variants that passed filtering were then annotated with SnpEff and ClinVar.
+Reads were taken from GIAB's 300x alignment, downsampled to 30x, converted back to FASTQ and **re-aligned from scratch** with BWA-MEM. After quality control, duplicate marking and variant calling with bcftools, the calls were compared with the GIAB v4.2.1 truth set inside GIAB's high-confidence regions. All variants that passed filtering were then annotated with SnpEff and ClinVar, and missense variants were checked against gnomAD population frequencies.
 
 **Results:**
 
 - **Accuracy:** the pipeline found **3,059 of 3,086** true variants (**recall 99.1%**), and only **4** of its calls were false (**precision 99.9%**). SNVs reached **99.6% recall**; indels were harder at **96.5%**, mostly because many sit in repetitive DNA.
-- **Annotation:** of 3,375 PASS variants, only **7 change a protein-coding sequence** (3 missense, 4 synonymous), in the genes *ANKEF1*, *SLX4IP* and *JAG1*. **None has a HIGH predicted impact.** 18 variants are listed in ClinVar, **all classified Benign**, which is what is expected for a healthy individual.
+- **Annotation:** of 3,375 PASS variants, only **7 change a protein-coding sequence** (3 missense, 4 synonymous), in the genes *ANKEF1*, *SLX4IP* and *JAG1*. **None has a HIGH predicted impact.** 18 variants are listed in ClinVar, **all classified Benign**. The 3 missense variants are absent from ClinVar, but all are common in gnomAD (allele frequency 6–25%), so they meet the ACMG **BA1** criterion for **Benign**. This is what is expected for a healthy individual.
 
 ---
 
@@ -28,6 +28,7 @@ Reads were taken from GIAB's 300x alignment, downsampled to 30x, converted back 
 | Truth set | GIAB NISTv4.2.1, GRCh38 | Benchmark VCF + high-confidence regions (BED) for chromosomes 1–22 |
 | Gene annotation | SnpEff database `GRCh38.mane.1.5.refseq` | MANE Select v1.5: one agreed transcript per protein-coding gene, with RefSeq (`NM_`) IDs |
 | Clinical significance | NCBI ClinVar, GRCh38 VCF (file dated 2026-11-08) | Public archive of variant classifications submitted by clinical and research labs |
+| Population frequency | gnomAD v4.1 genomes, chr20 sites VCF | Allele frequencies from ~76,000 genomes; only the needed positions are fetched remotely using the file's index |
 
 **NA12878** is one of the most thoroughly characterised human genomes. GIAB publishes a "truth set" of its variants, so any pipeline run on its reads can be scored, the standard way clinical and research labs validate variant calling pipelines.
 
@@ -90,8 +91,10 @@ ClinVar GRCh38 VCF ──► cut to region ──► rename 20 → chr20
                                      ▼
                           bcftools annotate ──► + ClinVar verdict, review status, disease
                                      │
+                          missense variants ──► gnomAD v4.1 (remote) ──► + AF, homozygotes
+                                     │
                                      ▼
-                          summary: impact counts + ClinVar verdicts
+                          summary: impact counts + ClinVar verdicts + ACMG BA1
 ```
 
 | # | Step | Tool | Why |
@@ -101,7 +104,8 @@ ClinVar GRCh38 VCF ──► cut to region ──► rename 20 → chr20
 | 3 | Download ClinVar | `wget` | GRCh38 VCF and its index from NCBI |
 | 4–5 | Prepare ClinVar | `bcftools view -r`, `bcftools annotate --rename-chrs` | Keeps only the target region and renames `20` → `chr20`; ClinVar (NCBI) and the UCSC reference name chromosomes differently, so without this nothing would match |
 | 6 | Add clinical significance | `bcftools annotate -c INFO/CLNSIG,INFO/CLNREVSTAT,INFO/CLNDN` | Copies ClinVar's verdict, review status and assessed condition onto matching variants (same position, REF and ALT) |
-| 7 | Summarise | `bcftools query`, `sort \| uniq -c` | Counts impacts and ClinVar verdicts into `results/annotation/annotation_summary.txt` |
+| 7 | Add population frequency | `bcftools view -i 'INFO/ANN~"missense"'`, `bcftools annotate -a <gnomAD URL> -c INFO/AF,INFO/nhomalt -R` | Fetches only the missense positions from gnomAD's indexed online VCF and copies the allele frequency and homozygote count onto matching variants (same position, REF and ALT) |
+| 8 | Summarise | `bcftools query`, `sort \| uniq -c` | Counts impacts, ClinVar verdicts and variants meeting ACMG BA1 (gnomAD AF > 5%) into `results/annotation/annotation_summary.txt` |
 
 ---
 
@@ -198,13 +202,24 @@ SnpEff processed the 3,375 PASS records as 3,416 variants (41 sites carry two di
 
 **ClinVar:** the region contains 4,146 ClinVar entries, but only **18** of NA12878's variants match one, and **all 18 are Benign**: 13 in and around *JAG1* (assessed for Alagille syndrome and congenital heart disease) and 5 in *SNAP25* (assessed for congenital myasthenic syndrome 18). Twelve of the 18 have a two-star review status (multiple submitters, no conflicts).
 
+**Population frequency and ACMG (missense variants):** none of the 3 missense variants is in ClinVar, so their frequency in gnomAD v4.1 genomes was checked:
+
+| Gene | Protein change | gnomAD allele frequency | Homozygotes in gnomAD | ACMG |
+|---|---|---|---|---|
+| *ANKEF1* | p.Leu324Gln | 24.7% | 4,837 | BA1 → Benign |
+| *SLX4IP* | p.Lys176Glu | 5.96% | 400 | BA1 → Benign |
+| *SLX4IP* | p.Arg317Gln | 10.7% | 1,206 | BA1 → Benign |
+
+ACMG/AMP criterion **BA1** classifies a variant as Benign on its own when its allele frequency is above 5%: a variant carried by that many people, including hundreds or thousands of homozygotes, cannot cause a rare Mendelian disease.
+
 #### Interpretation
 
-- **The findings fit a healthy individual:** no HIGH-impact variants and no Pathogenic or Likely pathogenic ClinVar matches.
+- **The findings fit a healthy individual:** no HIGH-impact variants, no Pathogenic or Likely pathogenic ClinVar matches, and every protein-changing variant is common in the population.
 - **Few coding variants because the region is gene-poor.** 78% of variants are intergenic. The genome-wide average of ~1.5% coding sequence does not apply evenly to every 2 Mb stretch.
 - **Annotation quality checks agree with the benchmark.** The transition/transversion ratio is 2.26, close to the ~2.0–2.1 expected for real whole-genome variants (random errors would pull it towards ~0.5). The heterozygous/homozygous counts (2,360 / 1,015) match the VCF.
 - **The disease name in ClinVar is not a diagnosis.** `CLNDN=Alagille syndrome` means a lab assessed the variant while testing for that condition, and here concluded it was Benign.
-- **"Not in ClinVar" does not mean benign.** The 3 missense variants have no ClinVar classification; judging them would need population frequency data (gnomAD) and functional predictions.
+- **"Not in ClinVar" does not mean benign.** The 3 missense variants have no ClinVar classification. They could only be classified using a second line of evidence, population frequency, which showed all three are common.
+- **Matching must use the alleles, not just the position.** Querying gnomAD at chr20:10,622,678 also returned an unrelated, rare 27-bp deletion that overlaps the position; matching on position, REF and ALT keeps only the correct record.
 - **SnpEff's "variant rate" is misleading here.** It reports one variant per ~18,900 bases because it divides by the whole of chr20 (64 Mb). Over the 2 Mb actually analysed, the rate is about **one variant per 585 bases**.
 
 ---
@@ -222,7 +237,7 @@ variant-calling-pipeline/
 │   ├── NA12878_R2_fastqc.html
 │   ├── bwa_mem.log                       # alignment log
 │   └── annotation/
-│       ├── annotation_summary.txt        # impact and ClinVar verdict counts
+│       ├── annotation_summary.txt        # impact counts, ClinVar verdicts, gnomAD + ACMG BA1
 │       ├── SnpEff_summary.html           # SnpEff report (open in a browser)
 │       └── SnpEff_summary.genes.txt      # per-gene variant counts
 └── README.md
@@ -267,7 +282,7 @@ conda activate Annotation
 bash script/run_annotation.sh
 ```
 
-Every step checks whether its output already exists and skips it if so, so the scripts can be safely re-run. A first run of Part 1 downloads about 520 MB (reference, region of the GIAB BAM and its index, truth set) and takes roughly 20–30 minutes, most of it fetching reads from the GIAB server. Part 2 downloads ClinVar (~180 MB) and takes a few minutes.
+Every step checks whether its output already exists and skips it if so, so the scripts can be safely re-run. A first run of Part 1 downloads about 520 MB (reference, region of the GIAB BAM and its index, truth set) and takes roughly 20–30 minutes, most of it fetching reads from the GIAB server. Part 2 downloads ClinVar (~180 MB), reads a few positions from gnomAD over the internet, and takes a few minutes.
 
 Both scripts use `set -euo pipefail`, so they stop at the first error instead of continuing with missing or broken files.
 
@@ -282,14 +297,15 @@ Both scripts use `set -euo pipefail`, so they stop at the first error instead of
 - **Comparison by `bcftools isec`** matches variants on position and alleles only. Genotypes were compared separately (99.7% concordance), but standard benchmarking tools (`hap.py`, `rtg vcfeval`) also handle complex indel representations; scores with those tools may be slightly lower.
 - **Annotation uses MANE transcripts only:** one transcript per protein-coding gene. Effects on other transcripts and on non-coding genes are not reported.
 - **ClinVar matching is exact:** a variant must have the same position, REF and ALT. The PASS variants were not normalised before matching, so a differently written indel could be missed.
-- **No population frequencies yet:** without gnomAD, variants absent from ClinVar (including the 3 missense variants) cannot be classified.
+- **Only the ACMG frequency rule is applied, and only to missense variants.** A full ACMG classification also weighs other evidence (functional predictions, segregation, case data, other population groups); BA1 is used here because it is the one rule that is sufficient on its own.
+- **gnomAD is read over the internet** (genomes only, overall frequency). Per-population frequencies and the larger gnomAD exome set were not used.
 - **A harmless header warning** (`MQ should be declared as Type=Float`) appears with this combination of bcftools/htslib versions and does not affect results.
 
 ---
 
 ## Possible next steps
 
-- Add **gnomAD** population frequencies, and compare SnpEff with **Ensembl VEP**
+- Extend the ACMG step: per-population gnomAD frequencies, functional predictors (CADD, REVEL, SpliceAI), and a comparison of SnpEff with **Ensembl VEP**
 - Normalise variants (`bcftools norm`) before ClinVar matching
 - Benchmark with **hap.py** or **rtg vcfeval** for genotype-aware scores
 - Compare callers: **GATK HaplotypeCaller** and **DeepVariant** versus bcftools, especially for indels
@@ -301,4 +317,4 @@ Both scripts use `set -euo pipefail`, so they stop at the first error instead of
 
 ## Acknowledgements
 
-Data from the **Genome in a Bottle Consortium** (NIST), the **UCSC Genome Browser** and **NCBI ClinVar**. Variant effects predicted with **SnpEff** using the **MANE** transcript set (NCBI and EMBL-EBI).
+Data from the **Genome in a Bottle Consortium** (NIST), the **UCSC Genome Browser**, **NCBI ClinVar** and the **Genome Aggregation Database (gnomAD)**. Variant effects predicted with **SnpEff** using the **MANE** transcript set (NCBI and EMBL-EBI).

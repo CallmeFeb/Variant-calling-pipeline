@@ -5,3 +5,10 @@
 
 == ClinVar verdicts ==
      18 Benign
+
+== Missense variants: gnomAD AF, homozygotes ==
+10049540	T	A	0.247355	4837
+10622678	A	G	0.0596312	400
+10623102	G	A	0.107323	1206
+BA1 (AF > 5%, Benign):
+3
